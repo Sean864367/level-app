@@ -52,16 +52,16 @@ jobs:
 
       - name: Stage APK
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "level-v1.apk"
-          ls -la level-v1.apk
+          cp app/build/outputs/apk/release/app-release.apk "level-v1.1.apk"
+          ls -la level-v1.1.apk
 
       - name: Publish prerelease with APK asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="apk-v1-${{ github.run_id }}"
+          TAG="apk-v1.1-${{ github.run_id }}"
           gh release create "$TAG" --prerelease \
-            --title "Wall Level v1 (${{ github.run_id }})" \
-            --notes "Signed release APK, v1.0: camera level with a gravity-locked line (HOLD freezes the frame and line for marking), surface bubble level, two-way calibration (zero + flip-average), placement guide (gallery 145 cm, wall-ratio, above-furniture, TV, mirror, shelf and curtain-rod rules, each shown), AR anchored line you can walk up to, predicted stud map (16/24 in on-centre from a corner, doorframe, window or outlet reference — probable, not detected), magnetometer stud verify, AR wall measure, and guided job checklists. CAMERA + VIBRATE permissions only; no network. Sideload on the Pixel: download level-v1.apk, open it, allow install when prompted." \
-            level-v1.apk
+            --title "Wall Level v1.1 (${{ github.run_id }})" \
+            --notes "Signed release APK, v1.1: fixes the black AR camera (the background shader required a GLSL extension this app's ES 2.0 context doesn't support, and the failure was silent; the camera texture name/display geometry are now re-applied per frame, and a busy camera retries instead of giving up). AR is now ONE combined view — anchored level line, stud map with distance labels, magnetometer-confirmed studs and measure readouts all over the same live feed; the Line/Studs/Measure buttons toggle layers (all on by default). A no-frame guard explains if the AR camera doesn't start. Everything from v1.0 otherwise unchanged. CAMERA + VIBRATE permissions only; no network. Sideload on the Pixel: download level-v1.1.apk, open it, allow install when prompted." \
+            level-v1.1.apk
           echo "Published $TAG"

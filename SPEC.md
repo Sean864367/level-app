@@ -79,6 +79,43 @@ to each number:
 Pixel-class ARCore, camera-only (no location services). If ARCore is
 unavailable or the session fails, the AR screen explains and every
 other mode keeps working.
+- **One combined view (v1.1)**: the anchored level line, the stud
+  map (with distance labels and magnetometer-confirmed markers) and
+  the measure readouts all composite over the SAME live camera feed
+  at the same time. The Line / Studs / Measure buttons are layer
+  toggles (pure state in `ArLayerState`, all ON by default); a layer
+  renders whenever it is on and its data exists. Each layer's
+  controls sit in a scrollable stack under the toggles, so anchor /
+  release, reference placement, the per-line dialog and the measure
+  corner taps are all reachable without leaving the view. Guide deep
+  links name a layer and simply guarantee it is on. The magnetometer
+  verify sweep keeps its own screen (it needs the live µT graph);
+  its "Place confirmed" results land in this combined view.
+- **v1.1 black-camera root cause (found in code, fixed)**: the
+  background fragment shader opened with
+  `#extension GL_OES_EGL_image_external_essl3 : require`. The
+  `_essl3` variant exists only for GLSL ES 3.00 shaders in ES 3.x
+  contexts; this app renders in an ES 2.0 context with an ESSL 1.00
+  shader, where the extension is `GL_OES_EGL_image_external` — with
+  `: require`, the unsupported name is a hard compile error on
+  spec-conformant drivers (Pixel 10 Pro). Shader compile/link status
+  was never checked, so the failure was silent: the black clear
+  colour was all the background quad ever showed, while tracking
+  (which needs no GL) kept reporting PAUSED/limited — Sean's exact
+  screenshot. Fixes: correct extension name; compile/link status now
+  checked and surfaced in-app instead of silently drawing nothing;
+  the camera texture name and display geometry are re-applied on the
+  GL thread whenever the session/texture/viewport/rotation changes
+  (the surface callbacks alone race with session creation — a
+  session that never gets the texture name renders black too); and a
+  camera still held by the camera level's CameraX binding (released
+  only when the home screen stops, after this screen resumes) now
+  retries for ~2.5 s instead of latching "camera busy" forever.
+- **No-frame guard**: if no new camera image arrives within ~2 s of
+  the AR session starting (pure timing logic in `FrameWatchdog`),
+  the screen says "Camera isn't starting for AR — try again, or use
+  Lock mode" instead of sitting on a silent black screen; the
+  message clears itself once frames flow.
 - **Anchor line here**: centre-crosshair hit test (vertical planes
   preferred, any plane, then feature points) creates an Anchor; a
   ~2 m level segment is defined through it — direction from
@@ -165,6 +202,9 @@ where back would leave the app — a confirmation appears first:
 | 8 | Placement inputs missing | Inline message naming what's needed; no suggestion invented |
 | 9 | Stud reference not set | Opening/confirmed/lines actions refuse with a toast |
 | 10 | Measure with < 3 taps | Prompts continue; nothing saved until the third tap |
+| 11 | AR camera still held by CameraX on entry | Session resume retries ~10 × 250 ms before showing the busy message |
+| 12 | AR session runs but no camera image arrives | After ~2 s the no-frame guard explains and offers Lock mode; clears when frames flow |
+| 13 | GL shader compile/link failure | Detected via status checks and surfaced in-app (was silent → black screen in v1.0) |
 
 ## Verification
 - Local Gradle is **not viable in the build sandbox** (no JDK on PATH

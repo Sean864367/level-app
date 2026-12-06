@@ -1,5 +1,6 @@
 package ca.seansarrasin.level
 
+import ca.seansarrasin.level.math.ArLayerState
 import ca.seansarrasin.level.math.Vec3
 import com.google.ar.core.Anchor
 
@@ -29,6 +30,9 @@ enum class ArAction {
  * it creates anchors), read by the renderer every frame.
  */
 class ArSceneState {
+    /** Combined view: which layers render (all on by default). */
+    @Volatile var layers: ArLayerState = ArLayerState()
+
     @Volatile var lineAnchor: Anchor? = null
     @Volatile var lineDir: Vec3? = null
 

@@ -96,6 +96,15 @@
                 android:text="Measure" />
         </LinearLayout>
 
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="260dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
         <!-- LINE panel -->
         <LinearLayout
             android:id="@+id/panel_line"
@@ -134,8 +143,7 @@
             android:id="@+id/panel_stud"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
+            android:orientation="vertical">
 
             <TextView
                 android:layout_width="match_parent"
@@ -208,8 +216,7 @@
             android:id="@+id/panel_measure"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/measure_status"
@@ -237,5 +244,8 @@
                     android:text="Start over" />
             </LinearLayout>
         </LinearLayout>
+
+        </LinearLayout>
+        </ScrollView>
     </LinearLayout>
 </FrameLayout>

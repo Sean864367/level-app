@@ -4,6 +4,9 @@ import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.os.SystemClock
+import ca.seansarrasin.level.math.ArLayer
+import ca.seansarrasin.level.math.FrameWatchdog
 import ca.seansarrasin.level.math.StudMath
 import ca.seansarrasin.level.math.Vec3
 import com.google.ar.core.Coordinates2d
@@ -35,6 +38,12 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         fun onTrackingChanged(state: TrackingState)
         fun onLabels(labels: List<ScreenLabel>)
         fun onSessionError(message: String)
+
+        /** No new camera image within the watchdog window after AR started. */
+        fun onNoCameraFrame()
+
+        /** Camera images are flowing (clears a previous no-frame warning). */
+        fun onCameraFlowing()
     }
 
     @Volatile
@@ -55,6 +64,34 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var bgProgram = 0
     private var lineProgram = 0
     private var lastTracking: TrackingState? = null
+    private var glErrorReported = false
+
+    // Session sync state: the camera texture name and display geometry
+    // are (re)applied on the GL thread whenever the session, texture,
+    // viewport or rotation changes — surface callbacks alone race with
+    // session creation, and a session that never gets the texture name
+    // renders a black background while tracking happily.
+    private var appliedSession: Session? = null
+    private var appliedTextureId = -1
+    private var appliedRotation = -1
+    private var appliedWidth = -1
+    private var appliedHeight = -1
+
+    // No-frame guard (pure timing logic in FrameWatchdog).
+    private val frameWatchdog = FrameWatchdog()
+    private var lastFrameTimestamp = Long.MIN_VALUE
+    private var flowingNotified = false
+
+    /** Start the no-frame countdown; call when an AR session resumes. */
+    fun armFrameWatchdog() {
+        frameWatchdog.arm(SystemClock.elapsedRealtime())
+        lastFrameTimestamp = Long.MIN_VALUE
+        flowingNotified = false
+    }
+
+    fun disarmFrameWatchdog() {
+        frameWatchdog.disarm()
+    }
 
     private val quadCoords: FloatBuffer = floatBuffer(NDC_QUAD)
     private val quadTexCoords: FloatBuffer = floatBuffer(NDC_QUAD)
@@ -80,6 +117,10 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         )
         bgProgram = buildProgram(BG_VERTEX, BG_FRAGMENT)
         lineProgram = buildProgram(LINE_VERTEX, LINE_FRAGMENT)
+        // A fresh texture id invalidates what the frame sync applied;
+        // onDrawFrame re-hands the name to the session before update().
+        appliedSession = null
+        appliedTextureId = -1
         session?.setCameraTextureName(cameraTextureId)
     }
 
@@ -92,9 +133,22 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
 
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        if (frameWatchdog.poll(SystemClock.elapsedRealtime())) {
+            listener.onNoCameraFrame()
+        }
         val session = this.session ?: return
         try {
+            syncSession(session)
             val frame = session.update()
+            if (frame.timestamp != lastFrameTimestamp) {
+                // A fresh camera image actually arrived.
+                lastFrameTimestamp = frame.timestamp
+                frameWatchdog.noteFrame()
+                if (!flowingNotified) {
+                    flowingNotified = true
+                    listener.onCameraFlowing()
+                }
+            }
             drawBackground(frame)
             val camera = frame.camera
             val tracking = camera.trackingState
@@ -117,8 +171,35 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         }
     }
 
+    /**
+     * Hand the camera texture name and display geometry to the session
+     * whenever they change. Doing this only from the surface callbacks
+     * races with session creation (the surface can exist before the
+     * session does), which leaves the background texture unfed — a
+     * black screen with live tracking.
+     */
+    private fun syncSession(session: Session) {
+        if (cameraTextureId < 0) return
+        if (session !== appliedSession || cameraTextureId != appliedTextureId) {
+            session.setCameraTextureName(cameraTextureId)
+            appliedSession = session
+            appliedTextureId = cameraTextureId
+            appliedRotation = -1 // force geometry re-apply for this session
+        }
+        if (viewportWidth > 0 && viewportHeight > 0 &&
+            (displayRotation != appliedRotation ||
+                viewportWidth != appliedWidth || viewportHeight != appliedHeight)
+        ) {
+            session.setDisplayGeometry(displayRotation, viewportWidth, viewportHeight)
+            appliedRotation = displayRotation
+            appliedWidth = viewportWidth
+            appliedHeight = viewportHeight
+        }
+    }
+
     // ------------------------------------------------------------- background
     private fun drawBackground(frame: Frame) {
+        if (bgProgram == 0) return // shader failed; reported via onSessionError
         frame.transformCoordinates2d(
             Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,
             quadTexInput,
@@ -164,7 +245,7 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         // Anchored level line: ~2 m centred on the anchor.
         val lineAnchor = scene.lineAnchor
         val lineDir = scene.lineDir
-        if (lineAnchor != null && lineDir != null) {
+        if (scene.layers.isOn(ArLayer.LINE) && lineAnchor != null && lineDir != null) {
             val c = posePosition(lineAnchor)
             val a = c - lineDir * 1.0
             val b = c + lineDir * 1.0
@@ -176,7 +257,7 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         // Stud map.
         val studAnchor = scene.studAnchor
         val axisH = scene.studAxisH
-        if (studAnchor != null && axisH != null) {
+        if (scene.layers.isOn(ArLayer.STUDS) && studAnchor != null && axisH != null) {
             val origin = posePosition(studAnchor)
             for (line in scene.studLines) {
                 val base = origin + axisH * (line.offsetCm / 100.0)
@@ -200,7 +281,7 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         }
 
         // Measure points: small crosses, joined in order.
-        val pts = scene.measurePoints
+        val pts = if (scene.layers.isOn(ArLayer.MEASURE)) scene.measurePoints else emptyList()
         for (p in pts) cross(segments, p, 0.06, WHITE)
         for (i in 0 until pts.size - 1) segments += Segment(pts[i], pts[i + 1], WHITE)
 
@@ -223,6 +304,7 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     }
 
     private fun drawSegments(mvp: FloatArray, segments: List<Segment>) {
+        if (lineProgram == 0) return // shader failed; reported via onSessionError
         val verts = FloatArray(segments.size * 2 * 3)
         val colors = FloatArray(segments.size * 2 * 4)
         segments.forEachIndexed { i, seg ->
@@ -339,10 +421,19 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private fun buildProgram(vertexSrc: String, fragmentSrc: String): Int {
         val vs = compile(GLES20.GL_VERTEX_SHADER, vertexSrc)
         val fs = compile(GLES20.GL_FRAGMENT_SHADER, fragmentSrc)
+        if (vs == 0 || fs == 0) return 0
         val program = GLES20.glCreateProgram()
         GLES20.glAttachShader(program, vs)
         GLES20.glAttachShader(program, fs)
         GLES20.glLinkProgram(program)
+        val status = IntArray(1)
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, status, 0)
+        if (status[0] == 0) {
+            val log = GLES20.glGetProgramInfoLog(program)
+            GLES20.glDeleteProgram(program)
+            reportGlError("AR shader link failed: $log")
+            return 0
+        }
         return program
     }
 
@@ -350,7 +441,23 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val shader = GLES20.glCreateShader(type)
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            val log = GLES20.glGetShaderInfoLog(shader)
+            GLES20.glDeleteShader(shader)
+            reportGlError("AR shader compile failed: $log")
+            return 0
+        }
         return shader
+    }
+
+    /** Shader failures used to be silent (black screen); surface them once. */
+    private fun reportGlError(message: String) {
+        if (!glErrorReported) {
+            glErrorReported = true
+            listener.onSessionError(message)
+        }
     }
 
     private fun floatBuffer(values: FloatArray): FloatBuffer {
@@ -380,8 +487,12 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 v_TexCoord = a_TexCoord;
             }
         """
+        // ES 2.0 context + ESSL 1.00 shader: the extension is
+        // GL_OES_EGL_image_external. The _essl3 variant exists only for
+        // ESSL 3.00 / ES 3.x — requiring it here fails compilation on
+        // spec-conformant drivers and the background stays black.
         private const val BG_FRAGMENT = """
-            #extension GL_OES_EGL_image_external_essl3 : require
+            #extension GL_OES_EGL_image_external : require
             precision mediump float;
             uniform samplerExternalOES u_Texture;
             varying vec2 v_TexCoord;

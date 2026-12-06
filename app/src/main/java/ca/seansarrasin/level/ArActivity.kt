@@ -10,6 +10,8 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.opengl.GLSurfaceView
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -19,6 +21,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import ca.seansarrasin.level.math.ArLayer
+import ca.seansarrasin.level.math.ArLayerState
 import ca.seansarrasin.level.math.LevelMath
 import ca.seansarrasin.level.math.StudMath
 import ca.seansarrasin.level.math.Vec3
@@ -33,10 +37,11 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
-enum class ArMode { LINE, STUD, MEASURE }
-
 /**
- * AR wall tools: anchored level line, predicted stud map, wall measure.
+ * AR wall tools in ONE combined camera view: the anchored level line,
+ * the predicted stud map and the wall-measure readouts composite over
+ * the same live feed at the same time. The Line / Studs / Measure
+ * buttons are layer toggles (all on by default), not mode switches.
  * Everything degrades gracefully: if ARCore is unavailable the screen
  * explains why and the rest of the app keeps working.
  */
@@ -53,7 +58,23 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     private var userRequestedInstall = true
     private var arUnavailableReason: String? = null
 
-    private var mode: ArMode = ArMode.LINE
+    /** Combined view layers; all on by default. */
+    private var layers: ArLayerState = ArLayerState()
+
+    // Camera-busy retry: the camera level's CameraX binding releases
+    // the camera only when the home screen stops, which happens after
+    // this screen resumes — a resume can lose that race. Retry a few
+    // times before declaring the camera busy for good.
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var cameraRetryCount = 0
+    private val sessionRetry = Runnable {
+        if (!isFinishing && !isDestroyed && arUnavailableReason == null) {
+            ensureSession()
+        }
+    }
+
+    @Volatile
+    private var noFrameHintShown = false
 
     // ------------------------------------------------------------- stud state
     private var refOrigin: Vec3? = null
@@ -116,9 +137,9 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
             listOf("16 in on-centre", "24 in on-centre"),
         )
 
-        findViewById<Button>(R.id.mode_line).setOnClickListener { setMode(ArMode.LINE) }
-        findViewById<Button>(R.id.mode_stud).setOnClickListener { setMode(ArMode.STUD) }
-        findViewById<Button>(R.id.mode_measure).setOnClickListener { setMode(ArMode.MEASURE) }
+        findViewById<Button>(R.id.mode_line).setOnClickListener { toggleLayer(ArLayer.LINE) }
+        findViewById<Button>(R.id.mode_stud).setOnClickListener { toggleLayer(ArLayer.STUDS) }
+        findViewById<Button>(R.id.mode_measure).setOnClickListener { toggleLayer(ArLayer.MEASURE) }
 
         findViewById<Button>(R.id.btn_anchor).setOnClickListener {
             hideHint()
@@ -160,12 +181,15 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
                 "Tap the wall's bottom-left corner, then bottom-right, then the top above the first corner."
         }
 
-        mode = when (intent.getStringExtra(EXTRA_MODE)) {
-            "STUD" -> ArMode.STUD
-            "MEASURE" -> ArMode.MEASURE
-            else -> ArMode.LINE
+        // Guide deep links name the layer they need; layers are all on
+        // by default, so this just guarantees it.
+        layers = when (intent.getStringExtra(EXTRA_MODE)) {
+            "STUD" -> layers.withOn(ArLayer.STUDS)
+            "MEASURE" -> layers.withOn(ArLayer.MEASURE)
+            else -> layers
         }
-        setMode(mode)
+        renderer.scene.layers = layers
+        refreshLayerUi()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) !=
             PackageManager.PERMISSION_GRANTED
@@ -174,14 +198,30 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
         }
     }
 
-    private fun setMode(m: ArMode) {
-        mode = m
+    private fun toggleLayer(layer: ArLayer) {
+        layers = layers.toggled(layer)
+        renderer.scene.layers = layers
+        refreshLayerUi()
+    }
+
+    /** Toggle buttons show their layer's state; panels follow their layer. */
+    private fun refreshLayerUi() {
+        bindLayerButton(R.id.mode_line, ArLayer.LINE, "Line")
+        bindLayerButton(R.id.mode_stud, ArLayer.STUDS, "Studs")
+        bindLayerButton(R.id.mode_measure, ArLayer.MEASURE, "Measure")
         findViewById<View>(R.id.panel_line).visibility =
-            if (m == ArMode.LINE) View.VISIBLE else View.GONE
+            if (layers.isOn(ArLayer.LINE)) View.VISIBLE else View.GONE
         findViewById<View>(R.id.panel_stud).visibility =
-            if (m == ArMode.STUD) View.VISIBLE else View.GONE
+            if (layers.isOn(ArLayer.STUDS)) View.VISIBLE else View.GONE
         findViewById<View>(R.id.panel_measure).visibility =
-            if (m == ArMode.MEASURE) View.VISIBLE else View.GONE
+            if (layers.isOn(ArLayer.MEASURE)) View.VISIBLE else View.GONE
+    }
+
+    private fun bindLayerButton(id: Int, layer: ArLayer, label: String) {
+        val button = findViewById<Button>(id)
+        val on = layers.isOn(layer)
+        button.text = if (on) "$label ✓" else label
+        button.alpha = if (on) 1f else 0.45f
     }
 
     // ------------------------------------------------------------ lifecycle
@@ -197,6 +237,8 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
 
     override fun onPause() {
         stopLightWatch()
+        mainHandler.removeCallbacks(sessionRetry)
+        renderer.disarmFrameWatchdog()
         glView.onPause()
         try {
             session?.pause()
@@ -207,6 +249,7 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(sessionRetry)
         try {
             session?.close()
         } catch (e: Exception) {
@@ -221,10 +264,12 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
             try {
                 session?.resume()
                 renderer.session = session
+                cameraRetryCount = 0
+                renderer.armFrameWatchdog()
             } catch (e: CameraNotAvailableException) {
                 session?.close()
                 session = null
-                createSession()
+                onCameraBusy()
             }
             return
         }
@@ -250,8 +295,10 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     }
 
     private fun createSession() {
+        var created: Session? = null
         try {
             val s = Session(this)
+            created = s
             val config = Config(s)
             config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
             config.depthMode = if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
@@ -266,10 +313,33 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
             s.resume()
             session = s
             renderer.session = s
+            cameraRetryCount = 0
+            renderer.armFrameWatchdog()
             statusView.text = "AR starting… move the phone slowly so it can find the wall"
         } catch (e: UnavailableException) {
             arUnavailable("ARCore isn't available on this device — the other tools still work")
         } catch (e: CameraNotAvailableException) {
+            // Almost always the camera level's CameraX binding still
+            // letting go of the camera — retry before giving up.
+            try {
+                created?.close()
+            } catch (ignored: Exception) {
+                // Never became usable; nothing to release.
+            }
+            onCameraBusy()
+        }
+    }
+
+    /**
+     * The camera was still held by the previous screen. Retry a few
+     * times over ~2.5 s; only then latch the busy message.
+     */
+    private fun onCameraBusy() {
+        if (cameraRetryCount < MAX_CAMERA_RETRIES) {
+            cameraRetryCount++
+            statusView.text = "Camera is busy — retrying…"
+            mainHandler.postDelayed(sessionRetry, CAMERA_RETRY_DELAY_MS)
+        } else {
             arUnavailable("The camera is busy — close other camera apps and try again")
         }
     }
@@ -323,6 +393,22 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
 
     override fun onSessionError(message: String) {
         runOnUiThread { showHint(message) }
+    }
+
+    override fun onNoCameraFrame() {
+        runOnUiThread {
+            noFrameHintShown = true
+            showHint("Camera isn't starting for AR — try again, or use Lock mode")
+        }
+    }
+
+    override fun onCameraFlowing() {
+        runOnUiThread {
+            if (noFrameHintShown) {
+                noFrameHintShown = false
+                hideHint()
+            }
+        }
     }
 
     // --------------------------------------------------------------- actions
@@ -537,6 +623,8 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     companion object {
         const val EXTRA_MODE = "ca.seansarrasin.level.extra.AR_MODE"
         private const val LOW_LIGHT_LUX = 8f
+        private const val MAX_CAMERA_RETRIES = 10
+        private const val CAMERA_RETRY_DELAY_MS = 250L
         private val REFERENCE_TYPES = listOf(
             "Wall corner" to true,
             "Doorframe edge" to false,
