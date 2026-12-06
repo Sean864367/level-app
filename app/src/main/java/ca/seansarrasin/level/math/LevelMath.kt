@@ -35,10 +35,11 @@ object LevelMath {
      */
     fun downFromRotationMatrix(r: FloatArray): Vec3 {
         require(r.size >= 9) { "rotation matrix needs at least 9 elements" }
+        // "+ 0.0" normalizes -0.0 (from negating zero entries) to 0.0.
         return if (r.size >= 16) {
-            Vec3(-r[8].toDouble(), -r[9].toDouble(), -r[10].toDouble())
+            Vec3(-r[8].toDouble() + 0.0, -r[9].toDouble() + 0.0, -r[10].toDouble() + 0.0)
         } else {
-            Vec3(-r[6].toDouble(), -r[7].toDouble(), -r[8].toDouble())
+            Vec3(-r[6].toDouble() + 0.0, -r[7].toDouble() + 0.0, -r[8].toDouble() + 0.0)
         }
     }
 
