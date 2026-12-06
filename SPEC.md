@@ -305,6 +305,28 @@ where back would leave the app — a confirmation appears first:
   layer — same constraint as the Fernie Cam app), so CI is the
   verification route: the `android-release` workflow runs
   `gradle testDebugUnitTest assembleRelease` on JDK 17 / Gradle 8.9.
+- **v1.2 release run (2026-12-06):**
+  https://github.com/Sean864367/level-app/actions/runs/47718038941 —
+  conclusion **success**, `BUILD SUCCESSFUL in 1m 8s`.
+  Unit test totals, verbatim from the run:
+  **`UNIT TEST TOTALS: tests=93 failures=0 errors=0 skipped=0`**
+  (the 66 v1.1 tests untouched, plus 27 new: VerdictTest 8,
+  HomeNavTest 3, StudFlowTest 6, MeasureFlowTest 6,
+  FixAccuracyFlowTest 4).
+  APK inspection (local, aapt/apksigner from Android build-tools
+  35.0.0): `package: name='ca.seansarrasin.level' versionCode='3'
+  versionName='1.2'`, targetSdk 35, permissions CAMERA and VIBRATE
+  only (plus the AndroidX signature-level self-permission).
+  `apksigner verify`: **signature valid** (v2 scheme), signer
+  SHA-256 `19dbb35464378fd6122714c3301e232a2a5bbe0d12cf44bc05d34ae2e2638006`
+  — identical to v1/v1.1, the dedicated Wall Level keystore. APK
+  4,251,662 bytes, downloaded from the release and the direct asset
+  URL re-checked (HTTP 200). Prerelease: tag `apk-v1.2-47718038941`,
+  https://github.com/Sean864367/level-app/releases/download/apk-v1.2-47718038941/level-v1.2.apk
+  Still unverifiable without Sean's phone: the AR frame flow on the
+  Pixel (as with v1.1), the in-place flow switching feel, verdict
+  readability in bright light, and the one-handed reach of the new
+  bottom stacks.
 - **v1.1 release run (2026-12-06):**
   https://github.com/Sean864367/level-app/actions/runs/47664586219 —
   conclusion **success**, `BUILD SUCCESSFUL in 51s`.
