@@ -121,7 +121,9 @@ class ArRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private fun drawBackground(frame: Frame) {
         frame.transformCoordinates2d(
             Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,
-            quadTexInput, quadTexCoords,
+            quadTexInput,
+            Coordinates2d.TEXTURE_NORMALIZED,
+            quadTexCoords,
         )
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glUseProgram(bgProgram)
