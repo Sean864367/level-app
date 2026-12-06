@@ -212,6 +212,35 @@ where back would leave the app — a confirmation appears first:
   layer — same constraint as the Fernie Cam app), so CI is the
   verification route: the `android-release` workflow runs
   `gradle testDebugUnitTest assembleRelease` on JDK 17 / Gradle 8.9.
+- **v1.1 release run (2026-12-06):**
+  https://github.com/Sean864367/level-app/actions/runs/47664586219 —
+  conclusion **success**, `BUILD SUCCESSFUL in 51s`.
+  Unit test totals, verbatim from the run:
+  **`UNIT TEST TOTALS: tests=66 failures=0 errors=0 skipped=0`**
+  (the v1 suite of 56 untouched, plus ArLayerStateTest 4 and
+  FrameWatchdogTest 6 for the new pure logic).
+  APK inspection (local, aapt/apksigner from Android build-tools
+  35.0.0): `package: name='ca.seansarrasin.level' versionCode='2'
+  versionName='1.1'`, targetSdk 35, permissions CAMERA and VIBRATE
+  only (plus the AndroidX signature-level self-permission).
+  `apksigner verify`: **signature valid**, signer SHA-256
+  `19dbb35464378fd6122714c3301e232a2a5bbe0d12cf44bc05d34ae2e2638006`
+  — identical to v1, the dedicated Wall Level keystore. APK
+  4,251,546 bytes. Prerelease: tag `apk-v1.1-47664586219`,
+  https://github.com/Sean864367/level-app/releases/download/apk-v1.1-47664586219/level-v1.1.apk
+  Code-path verification for the combined view: `onDrawFrame` draws
+  the camera background first, then the scene; each layer's segments
+  and labels are gated on its `ArLayerState` flag, and the measure
+  points follow the same gate — so stud lines, confirmed markers and
+  measure crosses render over the live image whenever their layer is
+  on and their data exists. The magnetometer sweep
+  (StudVerifyActivity) is untouched and independent of the AR view;
+  its "Place confirmed" path writes the same scene state the
+  combined view renders. Still unverifiable without Sean's phone:
+  that frames actually flow on the Pixel 10 Pro's driver (the fixed
+  shader now follows the ES 2.0 spec, and the no-frame guard will
+  say so in-app if they ever don't), AR anchor stability, and
+  on-device layer-toggle feel.
 - **v1 release run (2026-12-06):**
   https://github.com/Sean864367/level-app/actions/runs/47662500055 —
   conclusion **success**, `BUILD SUCCESSFUL in 56s`.
