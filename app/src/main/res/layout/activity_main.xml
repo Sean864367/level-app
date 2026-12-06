@@ -49,7 +49,7 @@
             <Button
                 android:id="@+id/target_clear"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="56dp"
                 android:text="Clear" />
         </LinearLayout>
 
@@ -59,10 +59,40 @@
             android:layout_height="wrap_content"
             android:background="#CC6D4C00"
             android:padding="8dp"
-            android:text="Low light — AR may drift"
+            android:text="Low light — pictures and AR may drift"
             android:textColor="#FFE082"
             android:textSize="14sp"
             android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- The verdict: the one thing to read on this screen. -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginBottom="150dp"
+        android:background="#B3000000"
+        android:orientation="vertical"
+        android:padding="22dp">
+
+        <TextView
+            android:id="@+id/verdict_headline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="—"
+            android:textColor="#FFFFFF"
+            android:textSize="36sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/verdict_degrees"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="30sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
@@ -73,15 +103,36 @@
         android:background="#B3000000"
         android:padding="10dp">
 
+        <Button
+            android:id="@+id/btn_hold"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:text="Hold"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/btn_pin"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="Pin the line to the wall" />
+
+        <Switch
+            android:id="@+id/switch_plumb"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="Walls &amp; doors (up-and-down)"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp" />
+
         <TextView
-            android:id="@+id/readout"
+            android:id="@+id/drift_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:text="—" />
+            android:padding="6dp"
+            android:text="Readings look off? Fix accuracy (below) can help."
+            android:textColor="#FFE082"
+            android:textSize="14sp"
+            android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -89,59 +140,59 @@
             android:orientation="horizontal">
 
             <Button
-                android:id="@+id/btn_hold"
+                android:id="@+id/btn_guide"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="56dp"
                 android:layout_weight="1"
-                android:text="Hold" />
+                android:text="Hanging guide" />
 
             <Button
-                android:id="@+id/btn_plumb"
+                android:id="@+id/btn_fix"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="56dp"
                 android:layout_weight="1"
-                android:text="Plumb: off" />
+                android:text="Fix accuracy" />
+
+            <Button
+                android:id="@+id/btn_bubble"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="Bubble" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <Button
-                android:id="@+id/btn_bubble"
+                android:id="@+id/nav_level"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="64dp"
                 android:layout_weight="1"
-                android:text="Bubble" />
+                android:text="Level"
+                android:textSize="18sp"
+                android:textStyle="bold" />
 
             <Button
-                android:id="@+id/btn_placement"
+                android:id="@+id/nav_studs"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="64dp"
                 android:layout_weight="1"
-                android:text="Placement" />
+                android:text="Find studs"
+                android:textSize="18sp"
+                android:textStyle="bold" />
 
             <Button
-                android:id="@+id/btn_ar"
+                android:id="@+id/nav_measure"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="64dp"
                 android:layout_weight="1"
-                android:text="AR wall" />
-
-            <Button
-                android:id="@+id/btn_guides"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Guides" />
-
-            <Button
-                android:id="@+id/btn_calibrate"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Calibrate" />
+                android:text="Measure"
+                android:textSize="18sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

@@ -51,6 +51,16 @@
             android:visibility="gone" />
 
         <TextView
+            android:id="@+id/ar_coach"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#B3000000"
+            android:padding="10dp"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/ar_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -61,6 +71,36 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- Measure result: huge type, nothing else competes with it. -->
+    <LinearLayout
+        android:id="@+id/measure_result_box"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginBottom="170dp"
+        android:background="#B3000000"
+        android:orientation="vertical"
+        android:padding="22dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/measure_result_big"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="48sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/measure_result_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textColor="#C8D6DC"
+            android:textSize="20sp" />
+    </LinearLayout>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -69,146 +109,80 @@
         android:background="#B3000000"
         android:padding="10dp">
 
+        <!-- ANCHOR panel (Level flow) -->
         <LinearLayout
+            android:id="@+id/panel_anchor"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="vertical">
 
             <Button
-                android:id="@+id/mode_line"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Line" />
+                android:id="@+id/btn_anchor"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:text="Anchor line here"
+                android:textSize="18sp" />
 
             <Button
-                android:id="@+id/mode_stud"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Studs" />
-
-            <Button
-                android:id="@+id/mode_measure"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Measure" />
+                android:id="@+id/btn_release"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:text="Release line" />
         </LinearLayout>
 
-        <ScrollView
-            android:layout_width="match_parent"
-            android:layout_height="260dp">
-
+        <!-- STUDS panel (Find studs flow) -->
         <LinearLayout
+            android:id="@+id/panel_studs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-        <!-- LINE panel -->
-        <LinearLayout
-            android:id="@+id/panel_line"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:visibility="gone">
 
             <TextView
+                android:id="@+id/stud_honest"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Aim the + at the wall, then anchor. The line stays fixed on the wall as you walk up to mark it."
-                android:textColor="#C8D6DC"
-                android:textSize="13sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <Button
-                    android:id="@+id/btn_anchor"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Anchor line here" />
-                <Button
-                    android:id="@+id/btn_release"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Release anchor" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- STUD panel -->
-        <LinearLayout
-            android:id="@+id/panel_stud"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Probable studs — standard framing layout, not detected. Verify before drilling."
                 android:textColor="#FFE082"
-                android:textSize="13sp" />
+                android:textSize="14sp"
+                android:visibility="gone" />
 
-            <LinearLayout
+            <Button
+                android:id="@+id/btn_start"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <Spinner
-                    android:id="@+id/ref_spinner"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1" />
-                <Spinner
-                    android:id="@+id/spacing_spinner"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1" />
-            </LinearLayout>
+                android:layout_height="64dp"
+                android:text="Start"
+                android:textSize="18sp" />
 
-            <LinearLayout
+            <Button
+                android:id="@+id/btn_magnet"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <Button
-                    android:id="@+id/btn_set_ref"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Set reference here" />
-                <Button
-                    android:id="@+id/btn_opening"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Mark opening edge" />
-            </LinearLayout>
+                android:layout_height="64dp"
+                android:text="Check with magnet"
+                android:textSize="18sp"
+                android:visibility="gone" />
 
-            <LinearLayout
+            <Button
+                android:id="@+id/btn_confirmed"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <Button
-                    android:id="@+id/btn_lines"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Lines on/off…" />
-                <Button
-                    android:id="@+id/btn_verify"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Verify stud" />
-                <Button
-                    android:id="@+id/btn_confirmed"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Place confirmed" />
-            </LinearLayout>
+                android:layout_height="64dp"
+                android:text="Place confirmed"
+                android:textSize="18sp"
+                android:visibility="gone" />
+
+            <Switch
+                android:id="@+id/switch_wide"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:text="Wider walls (24″)"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btn_stud_over"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:text="Start over"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- MEASURE panel -->
@@ -216,36 +190,57 @@
             android:id="@+id/panel_measure"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:visibility="gone">
 
-            <TextView
-                android:id="@+id/measure_status"
+            <Button
+                android:id="@+id/btn_tap"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Tap the wall's bottom-left corner, then bottom-right, then the top above the first corner."
-                android:textColor="#C8D6DC"
-                android:textSize="13sp" />
+                android:layout_height="64dp"
+                android:text="Tap point"
+                android:textSize="18sp" />
 
-            <LinearLayout
+            <Button
+                android:id="@+id/btn_again"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <Button
-                    android:id="@+id/btn_measure_tap"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Tap corner" />
-                <Button
-                    android:id="@+id/btn_measure_reset"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Start over" />
-            </LinearLayout>
+                android:layout_height="64dp"
+                android:text="Again"
+                android:textSize="18sp"
+                android:visibility="gone" />
         </LinearLayout>
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/nav_level"
+                android:layout_width="0dp"
+                android:layout_height="64dp"
+                android:layout_weight="1"
+                android:text="Level"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/nav_studs"
+                android:layout_width="0dp"
+                android:layout_height="64dp"
+                android:layout_weight="1"
+                android:text="Find studs"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/nav_measure"
+                android:layout_width="0dp"
+                android:layout_height="64dp"
+                android:layout_weight="1"
+                android:text="Measure"
+                android:textSize="18sp"
+                android:textStyle="bold" />
         </LinearLayout>
-        </ScrollView>
     </LinearLayout>
 </FrameLayout>

@@ -1,5 +1,6 @@
 package ca.seansarrasin.level
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
@@ -16,9 +17,11 @@ import ca.seansarrasin.level.math.PlacementType
 import ca.seansarrasin.level.math.placementSuggestions
 
 /**
- * Placement guide: pick what's being placed, enter the measurements,
- * get rule-backed suggestions; "Use this target" pins the mark to the
- * camera screen as a banner while Sean tapes + levels it.
+ * Hanging guide (the v1.1 Placement guide, renamed in v1.2): pick
+ * what's being placed, enter the measurements, get rule-backed
+ * suggestions; "Use this target" pins the mark to the camera screen
+ * as a banner while Sean tapes + levels it. The step-by-step job
+ * checklists hang off the bottom button.
  */
 class PlacementActivity : ComponentActivity() {
 
@@ -67,6 +70,9 @@ class PlacementActivity : ComponentActivity() {
         updateFieldVisibility()
 
         findViewById<Button>(R.id.btn_suggest).setOnClickListener { showSuggestions() }
+        findViewById<Button>(R.id.btn_jobs).setOnClickListener {
+            startActivity(Intent(this, GuidesActivity::class.java))
+        }
     }
 
     private fun selectedType(): PlacementType = types[spinner.selectedItemPosition].second

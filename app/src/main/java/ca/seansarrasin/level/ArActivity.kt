@@ -1,7 +1,6 @@
 package ca.seansarrasin.level
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
@@ -13,18 +12,23 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import ca.seansarrasin.level.math.ArLayer
 import ca.seansarrasin.level.math.ArLayerState
+import ca.seansarrasin.level.math.HomeNav
+import ca.seansarrasin.level.math.HomeTool
 import ca.seansarrasin.level.math.LevelMath
+import ca.seansarrasin.level.math.MeasureFlowState
+import ca.seansarrasin.level.math.MeasureMath
+import ca.seansarrasin.level.math.MeasureStep
+import ca.seansarrasin.level.math.StudFlowState
 import ca.seansarrasin.level.math.StudMath
+import ca.seansarrasin.level.math.StudStep
 import ca.seansarrasin.level.math.Vec3
 import com.google.ar.core.Anchor
 import com.google.ar.core.ArCoreApk
@@ -35,15 +39,15 @@ import com.google.ar.core.exceptions.CameraNotAvailableException
 import com.google.ar.core.exceptions.UnavailableException
 import kotlin.math.abs
 import kotlin.math.roundToLong
-import kotlin.math.sqrt
 
 /**
- * AR wall tools in ONE combined camera view: the anchored level line,
- * the predicted stud map and the wall-measure readouts composite over
- * the same live feed at the same time. The Line / Studs / Measure
- * buttons are layer toggles (all on by default), not mode switches.
- * Everything degrades gracefully: if ARCore is unavailable the screen
- * explains why and the rest of the app keeps working.
+ * The three AR flows (v1.2): Level (pin the line to the wall), Find
+ * studs (two coached steps) and Measure (tap two points). One ARCore
+ * session and one combined renderer sit underneath — each flow just
+ * switches the other layers off ([ArLayerState]) and shows its own
+ * controls, so the bottom nav can swap flows without restarting AR.
+ * Everything degrades gracefully: if ARCore is unavailable the
+ * screen explains why and the rest of the app keeps working.
  */
 class ArActivity : ComponentActivity(), ArRenderer.Listener {
 
@@ -51,6 +55,7 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     private lateinit var glView: GLSurfaceView
     private lateinit var labelView: ArLabelView
     private lateinit var statusView: TextView
+    private lateinit var coachView: TextView
     private lateinit var hintView: TextView
     private lateinit var renderer: ArRenderer
 
@@ -58,8 +63,8 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     private var userRequestedInstall = true
     private var arUnavailableReason: String? = null
 
-    /** Combined view layers; all on by default. */
-    private var layers: ArLayerState = ArLayerState()
+    /** Which of the three flows is on screen. */
+    private var flow: HomeTool = HomeTool.LEVEL
 
     // Camera-busy retry: the camera level's CameraX binding releases
     // the camera only when the home screen stops, which happens after
@@ -77,22 +82,20 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     private var noFrameHintShown = false
 
     // ------------------------------------------------------------- stud state
+    private var studFlow = StudFlowState()
     private var refOrigin: Vec3? = null
     private var positionsCm: List<Double> = emptyList()
-    private val disabledCm = mutableSetOf<Long>()
     private val confirmedCm = mutableSetOf<Long>()
-    private val edgeCm = mutableSetOf<Long>()
-    private var openingEdge1Cm: Double? = null
-    private var wallMinCm: Double? = null
-    private var wallMaxCm: Double? = null
 
     // ---------------------------------------------------------- measure state
-    private val measureTaps = mutableListOf<Vec3>()
+    private var measureFlow = MeasureFlowState()
 
     private val verifyLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
-                toast("Spike found. Aim at that spot on the wall and tap Place confirmed.")
+                studFlow = studFlow.onMagnetSpike()
+                refreshStudUi()
+                toast("Spike found. Aim the + at that spot on the wall and tap Place confirmed.")
             }
         }
 
@@ -110,6 +113,7 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
         glView = findViewById(R.id.gl_surface)
         labelView = findViewById(R.id.label_view)
         statusView = findViewById(R.id.ar_status)
+        coachView = findViewById(R.id.ar_coach)
         hintView = findViewById(R.id.ar_hint)
 
         renderer = ArRenderer(this)
@@ -126,70 +130,50 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
             tv.text = "TARGET — $target"
         }
 
-        findViewById<Spinner>(R.id.ref_spinner).adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            REFERENCE_TYPES.map { it.first },
-        )
-        findViewById<Spinner>(R.id.spacing_spinner).adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            listOf("16 in on-centre", "24 in on-centre"),
-        )
-
-        findViewById<Button>(R.id.mode_line).setOnClickListener { toggleLayer(ArLayer.LINE) }
-        findViewById<Button>(R.id.mode_stud).setOnClickListener { toggleLayer(ArLayer.STUDS) }
-        findViewById<Button>(R.id.mode_measure).setOnClickListener { toggleLayer(ArLayer.MEASURE) }
-
         findViewById<Button>(R.id.btn_anchor).setOnClickListener {
             hideHint()
             renderer.queueAction(ArAction.ANCHOR_LINE)
         }
         findViewById<Button>(R.id.btn_release).setOnClickListener { releaseLineAnchor() }
-        findViewById<Button>(R.id.btn_set_ref).setOnClickListener {
+
+        findViewById<Button>(R.id.btn_start).setOnClickListener {
             hideHint()
             renderer.queueAction(ArAction.SET_REFERENCE)
         }
-        findViewById<Button>(R.id.btn_opening).setOnClickListener {
-            if (refOrigin == null) {
-                toast("Set a reference first")
-                return@setOnClickListener
-            }
-            hideHint()
-            renderer.queueAction(ArAction.MARK_OPENING_EDGE)
-        }
-        findViewById<Button>(R.id.btn_lines).setOnClickListener { showLinesDialog() }
-        findViewById<Button>(R.id.btn_verify).setOnClickListener {
+        findViewById<Button>(R.id.btn_magnet).setOnClickListener {
             verifyLauncher.launch(Intent(this, StudVerifyActivity::class.java))
         }
         findViewById<Button>(R.id.btn_confirmed).setOnClickListener {
             if (refOrigin == null) {
-                toast("Set a reference first")
+                toast("Tap Start first")
                 return@setOnClickListener
             }
             hideHint()
             renderer.queueAction(ArAction.PLACE_CONFIRMED)
         }
-        findViewById<Button>(R.id.btn_measure_tap).setOnClickListener {
+        findViewById<Button>(R.id.btn_stud_over).setOnClickListener { resetStuds() }
+
+        findViewById<Button>(R.id.btn_tap).setOnClickListener {
             hideHint()
             renderer.queueAction(ArAction.MEASURE_TAP)
         }
-        findViewById<Button>(R.id.btn_measure_reset).setOnClickListener {
-            measureTaps.clear()
+        findViewById<Button>(R.id.btn_again).setOnClickListener {
+            measureFlow = measureFlow.again()
             renderer.scene.measurePoints = emptyList()
-            findViewById<TextView>(R.id.measure_status).text =
-                "Tap the wall's bottom-left corner, then bottom-right, then the top above the first corner."
+            refreshMeasureUi()
+            refreshCoach()
         }
 
-        // Guide deep links name the layer they need; layers are all on
-        // by default, so this just guarantees it.
-        layers = when (intent.getStringExtra(EXTRA_MODE)) {
-            "STUD" -> layers.withOn(ArLayer.STUDS)
-            "MEASURE" -> layers.withOn(ArLayer.MEASURE)
-            else -> layers
-        }
-        renderer.scene.layers = layers
-        refreshLayerUi()
+        // Bottom nav: Level goes back home (this activity finishes);
+        // the other two swap the flow in place over the same session.
+        findViewById<Button>(R.id.nav_level).setOnClickListener { finish() }
+        findViewById<Button>(R.id.nav_studs).setOnClickListener { switchFlow(HomeTool.FIND_STUDS) }
+        findViewById<Button>(R.id.nav_measure).setOnClickListener { switchFlow(HomeTool.MEASURE) }
+
+        // Guide deep links name the flow they need.
+        flow = HomeNav.toolForArMode(intent.getStringExtra(EXTRA_MODE))
+        renderer.scene.layers = layersFor(flow)
+        refreshFlowUi()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) !=
             PackageManager.PERMISSION_GRANTED
@@ -198,30 +182,101 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
         }
     }
 
-    private fun toggleLayer(layer: ArLayer) {
-        layers = layers.toggled(layer)
-        renderer.scene.layers = layers
-        refreshLayerUi()
+    /** Only the current flow's layer renders; the scene stays combined. */
+    private fun layersFor(tool: HomeTool): ArLayerState = ArLayerState(
+        line = tool == HomeTool.LEVEL,
+        studs = tool == HomeTool.FIND_STUDS,
+        measure = tool == HomeTool.MEASURE,
+    )
+
+    private fun switchFlow(tool: HomeTool) {
+        if (tool == flow) return
+        flow = tool
+        renderer.scene.layers = layersFor(tool)
+        refreshFlowUi()
     }
 
-    /** Toggle buttons show their layer's state; panels follow their layer. */
-    private fun refreshLayerUi() {
-        bindLayerButton(R.id.mode_line, ArLayer.LINE, "Line")
-        bindLayerButton(R.id.mode_stud, ArLayer.STUDS, "Studs")
-        bindLayerButton(R.id.mode_measure, ArLayer.MEASURE, "Measure")
-        findViewById<View>(R.id.panel_line).visibility =
-            if (layers.isOn(ArLayer.LINE)) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.panel_stud).visibility =
-            if (layers.isOn(ArLayer.STUDS)) View.VISIBLE else View.GONE
+    private fun refreshFlowUi() {
+        findViewById<View>(R.id.panel_anchor).visibility =
+            if (flow == HomeTool.LEVEL) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.panel_studs).visibility =
+            if (flow == HomeTool.FIND_STUDS) View.VISIBLE else View.GONE
         findViewById<View>(R.id.panel_measure).visibility =
-            if (layers.isOn(ArLayer.MEASURE)) View.VISIBLE else View.GONE
+            if (flow == HomeTool.MEASURE) View.VISIBLE else View.GONE
+        bindNavButton(R.id.nav_level, HomeTool.LEVEL)
+        bindNavButton(R.id.nav_studs, HomeTool.FIND_STUDS)
+        bindNavButton(R.id.nav_measure, HomeTool.MEASURE)
+        refreshStudUi()
+        refreshMeasureUi()
+        refreshCoach()
     }
 
-    private fun bindLayerButton(id: Int, layer: ArLayer, label: String) {
-        val button = findViewById<Button>(id)
-        val on = layers.isOn(layer)
-        button.text = if (on) "$label ✓" else label
-        button.alpha = if (on) 1f else 0.45f
+    private fun bindNavButton(id: Int, tool: HomeTool) {
+        findViewById<Button>(id).alpha = if (tool == flow) 1f else 0.55f
+    }
+
+    private fun refreshCoach() {
+        coachView.text = when (flow) {
+            HomeTool.LEVEL ->
+                "Aim the + at the wall, then tap Anchor line here. " +
+                    "The line stays on the wall while you walk up and mark it."
+            HomeTool.FIND_STUDS -> studFlow.coachingText()
+            HomeTool.MEASURE -> measureFlow.coachingText()
+        }
+    }
+
+    private fun refreshStudUi() {
+        val started = studFlow.step == StudStep.LINES_SHOWN
+        findViewById<Button>(R.id.btn_start).visibility =
+            if (started) View.GONE else View.VISIBLE
+        findViewById<Button>(R.id.btn_magnet).visibility =
+            if (started) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btn_confirmed).visibility =
+            if (studFlow.canPlaceConfirmed) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btn_stud_over).visibility =
+            if (started) View.VISIBLE else View.GONE
+        val honest = findViewById<TextView>(R.id.stud_honest)
+        honest.visibility = if (started) View.VISIBLE else View.GONE
+        if (started) honest.text = StudFlowState.HONEST_LABEL
+        val wide = findViewById<Switch>(R.id.switch_wide)
+        wide.setOnCheckedChangeListener(null)
+        wide.isChecked = studFlow.wideSpacing
+        wide.setOnCheckedChangeListener { _, checked ->
+            studFlow = studFlow.withWideSpacing(checked)
+            if (refOrigin != null) recomputePositions()
+        }
+    }
+
+    private fun refreshMeasureUi() {
+        val done = measureFlow.step == MeasureStep.DONE
+        findViewById<Button>(R.id.btn_tap).visibility =
+            if (done) View.GONE else View.VISIBLE
+        findViewById<Button>(R.id.btn_again).visibility =
+            if (done) View.VISIBLE else View.GONE
+        val box = findViewById<View>(R.id.measure_result_box)
+        val distance = measureFlow.distanceCm
+        if (done && distance != null) {
+            box.visibility = View.VISIBLE
+            findViewById<TextView>(R.id.measure_result_big).text =
+                MeasureMath.formatCm(distance)
+            findViewById<TextView>(R.id.measure_result_small).text =
+                MeasureMath.formatFeetInches(distance)
+        } else {
+            box.visibility = View.GONE
+        }
+    }
+
+    private fun resetStuds() {
+        renderer.scene.studAnchor?.detach()
+        renderer.scene.studAnchor = null
+        renderer.scene.studAxisH = null
+        renderer.scene.studLines = emptyList()
+        refOrigin = null
+        positionsCm = emptyList()
+        confirmedCm.clear()
+        studFlow = studFlow.onStartOver()
+        refreshStudUi()
+        refreshCoach()
     }
 
     // ------------------------------------------------------------ lifecycle
@@ -290,7 +345,7 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
                     arUnavailable("ARCore could not be installed on this device")
                 }
             }
-            else -> arUnavailable("ARCore isn't supported on this device — the camera level, bubble, placement and guides still work")
+            else -> arUnavailable("ARCore isn't supported on this device — the camera level, bubble, hanging guide and jobs still work")
         }
     }
 
@@ -354,14 +409,13 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     override fun onHitResult(action: ArAction, hit: HitData?, anchor: Anchor?) {
         runOnUiThread {
             if (hit == null || anchor == null) {
-                showHint("No wall surface found yet — move the phone slowly side to side, or use Lock instead")
+                showHint("No wall surface found yet — move the phone slowly side to side, or use Hold on the Level screen instead")
                 return@runOnUiThread
             }
             hideHint()
             when (action) {
                 ArAction.ANCHOR_LINE -> anchorLine(hit, anchor)
                 ArAction.SET_REFERENCE -> setReference(hit, anchor)
-                ArAction.MARK_OPENING_EDGE -> markOpeningEdge(hit)
                 ArAction.PLACE_CONFIRMED -> placeConfirmed(hit)
                 ArAction.MEASURE_TAP -> measureTap(hit)
             }
@@ -398,7 +452,7 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
     override fun onNoCameraFrame() {
         runOnUiThread {
             noFrameHintShown = true
-            showHint("Camera isn't starting for AR — try again, or use Lock mode")
+            showHint("Camera isn't starting for AR — try again, or use Hold on the Level screen")
         }
     }
 
@@ -444,39 +498,27 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
         renderer.scene.studAxisH = lineDirection(hit)
         refOrigin = hit.position
         confirmedCm.clear()
-        disabledCm.clear()
-        edgeCm.clear()
-        openingEdge1Cm = null
         recomputePositions()
+        studFlow = studFlow.onReferenceSet()
+        refreshStudUi()
+        refreshCoach()
         toast("Reference set — predicted studs projected on the wall")
     }
 
-    private fun selectedSpacingCm(): Double {
-        val idx = findViewById<Spinner>(R.id.spacing_spinner).selectedItemPosition
-        return StudMath.spacingCm(if (idx == 1) 24 else 16)
-    }
-
-    private fun isCornerSelected(): Boolean =
-        REFERENCE_TYPES[findViewById<Spinner>(R.id.ref_spinner).selectedItemPosition].second
-
     private fun recomputePositions() {
-        val effective = StudMath.effectiveReferenceCm(0.0, isCornerSelected())
-        val min = wallMinCm ?: -400.0
-        val max = wallMaxCm ?: 400.0
-        var pos = StudMath.studPositionsCm(effective, selectedSpacingCm(), min, max)
-        // Re-apply a marked opening if both edges are known.
-        if (edgeCm.size == 2) {
-            val edges = edgeCm.map { it.toDouble() }.sorted()
-            pos = StudMath.applyOpeningCm(pos, edges[0], edges[1])
-        }
-        positionsCm = pos
+        // The Start tap is treated as a wall edge/corner, so the
+        // layout grid starts one half stud-width in from it.
+        val effective = StudMath.effectiveReferenceCm(0.0, isCorner = true)
+        positionsCm = StudMath.studPositionsCm(
+            effective, studFlow.spacingCm(), STUD_RANGE_MIN_CM, STUD_RANGE_MAX_CM,
+        )
         publishStudLines()
     }
 
     private fun publishStudLines() {
-        renderer.scene.studLines = positionsCm
-            .filter { key(it) !in disabledCm }
-            .map { StudLineRender(it, confirmed = key(it) in confirmedCm, isEdge = key(it) in edgeCm) }
+        renderer.scene.studLines = positionsCm.map {
+            StudLineRender(it, confirmed = key(it) in confirmedCm, isEdge = false)
+        }
     }
 
     private fun key(cm: Double): Long = cm.roundToLong()
@@ -485,25 +527,6 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
         val origin = refOrigin ?: return null
         val axis = renderer.scene.studAxisH ?: return null
         return (point - origin).dot(axis) * 100.0
-    }
-
-    private fun markOpeningEdge(hit: HitData) {
-        val offset = offsetAlongWall(hit.position) ?: return
-        val first = openingEdge1Cm
-        if (first == null) {
-            openingEdge1Cm = offset
-            toast("First opening edge marked — aim at the other edge and tap again")
-        } else {
-            val lo = minOf(first, offset)
-            val hi = maxOf(first, offset)
-            edgeCm.clear()
-            edgeCm += key(lo)
-            edgeCm += key(hi)
-            positionsCm = StudMath.applyOpeningCm(positionsCm, lo, hi)
-            openingEdge1Cm = null
-            publishStudLines()
-            toast("Opening marked — studs inside it suppressed, edge studs added")
-        }
     }
 
     private fun placeConfirmed(hit: HitData) {
@@ -520,69 +543,16 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
         publishStudLines()
     }
 
-    private fun showLinesDialog() {
-        if (positionsCm.isEmpty()) {
-            toast("Set a reference first")
-            return
-        }
-        val labels = positionsCm.map { pos ->
-            val base = if (pos == 0.0 || abs(pos - StudMath.effectiveReferenceCm(0.0, isCornerSelected())) < 0.01) {
-                "Reference line"
-            } else {
-                StudMath.distanceLabelCm(abs(pos)) + " from reference"
-            }
-            if (key(pos) in confirmedCm) "$base (confirmed)" else base
-        }.toTypedArray()
-        val checked = positionsCm.map { key(it) !in disabledCm }.toBooleanArray()
-        AlertDialog.Builder(this)
-            .setTitle("Stud lines on/off")
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
-                val k = key(positionsCm[which])
-                if (isChecked) disabledCm.remove(k) else disabledCm.add(k)
-                publishStudLines()
-            }
-            .setPositiveButton("Done", null)
-            .show()
-    }
-
     private fun measureTap(hit: HitData) {
-        if (measureTaps.size >= 3) {
-            toast("Wall already measured — tap Start over to redo it")
+        if (measureFlow.step == MeasureStep.DONE) {
+            toast("Tap Again to measure something else")
             return
         }
-        measureTaps += hit.position
-        renderer.scene.measurePoints = measureTaps.toList()
-        val status = findViewById<TextView>(R.id.measure_status)
-        when (measureTaps.size) {
-            1 -> status.text = "Bottom-left corner set. Aim at the bottom-right corner and tap."
-            2 -> status.text = "Bottom-right set. Aim at the top above the first corner and tap."
-            3 -> finishMeasure(status)
-        }
+        measureFlow = measureFlow.onTap(hit.position)
+        renderer.scene.measurePoints = measureFlow.points
+        refreshMeasureUi()
+        refreshCoach()
     }
-
-    private fun finishMeasure(status: TextView) {
-        val (p1, p2, p3) = measureTaps
-        val dx = p2.x - p1.x
-        val dz = p2.z - p1.z
-        val widthM = sqrt(dx * dx + dz * dz)
-        val heightM = abs(p3.y - p1.y)
-        prefs.measuredWallHeightCm = heightM * 100.0
-        status.text = "Wall: ${formatM(widthM)} wide × ${formatM(heightM)} high. " +
-            "Height saved for the Placement guide."
-        // Bound the stud map to this wall when a reference exists.
-        val axis = renderer.scene.studAxisH
-        val origin = refOrigin
-        if (axis != null && origin != null) {
-            val o1 = (p1 - origin).dot(axis) * 100.0
-            val o2 = (p2 - origin).dot(axis) * 100.0
-            wallMinCm = minOf(o1, o2)
-            wallMaxCm = maxOf(o1, o2)
-            recomputePositions()
-            toast("Stud map bounded to this wall")
-        }
-    }
-
-    private fun formatM(m: Double): String = String.format("%.2f m", m)
 
     // ----------------------------------------------------------------- misc
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -625,11 +595,7 @@ class ArActivity : ComponentActivity(), ArRenderer.Listener {
         private const val LOW_LIGHT_LUX = 8f
         private const val MAX_CAMERA_RETRIES = 10
         private const val CAMERA_RETRY_DELAY_MS = 250L
-        private val REFERENCE_TYPES = listOf(
-            "Wall corner" to true,
-            "Doorframe edge" to false,
-            "Window frame edge" to false,
-            "Electrical outlet" to false,
-        )
+        private const val STUD_RANGE_MIN_CM = -400.0
+        private const val STUD_RANGE_MAX_CM = 400.0
     }
 }

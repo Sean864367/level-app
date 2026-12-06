@@ -14,6 +14,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -24,13 +25,19 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import ca.seansarrasin.level.math.DriftHint
+import ca.seansarrasin.level.math.HomeNav
+import ca.seansarrasin.level.math.HomeTool
 import ca.seansarrasin.level.math.LevelMath
 import ca.seansarrasin.level.math.Vec3
+import ca.seansarrasin.level.math.Verdict
 
 /**
- * Camera level (home screen): live back-camera preview with a
- * gravity-locked level line. HOLD freezes the frame and the line angle
- * and switches the overlay to the marking display.
+ * Home screen = the Level flow (v1.2): live back-camera preview with a
+ * gravity-locked level line and a huge plain-language verdict in the
+ * middle ("Level ✓" / "Tilted — right side low" + degrees). HOLD
+ * freezes the frame and the line angle for marking. The bottom row is
+ * the whole navigation: Level / Find studs / Measure.
  */
 class MainActivity : ComponentActivity() {
 
@@ -39,13 +46,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var frozenView: ImageView
     private lateinit var overlay: LevelOverlayView
-    private lateinit var readout: TextView
+    private lateinit var verdictHeadline: TextView
+    private lateinit var verdictDegrees: TextView
     private lateinit var holdButton: Button
-    private lateinit var plumbButton: Button
+    private lateinit var driftHint: TextView
 
     private var provider: OrientationProvider? = null
     private var locked = false
-    private var lockedAngleDeg = 0.0
+    private var plumbMode = false
+    private var lastCorrectedDeg = 0.0
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -65,30 +74,33 @@ class MainActivity : ComponentActivity() {
         previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         frozenView = findViewById(R.id.frozen_view)
         overlay = findViewById(R.id.overlay)
-        readout = findViewById(R.id.readout)
+        verdictHeadline = findViewById(R.id.verdict_headline)
+        verdictDegrees = findViewById(R.id.verdict_degrees)
         holdButton = findViewById(R.id.btn_hold)
-        plumbButton = findViewById(R.id.btn_plumb)
+        driftHint = findViewById(R.id.drift_hint)
 
         holdButton.setOnClickListener { toggleHold() }
-        plumbButton.setOnClickListener {
-            overlay.showPlumb = !overlay.showPlumb
-            plumbButton.text = if (overlay.showPlumb) "Plumb: on" else "Plumb: off"
+        findViewById<Button>(R.id.btn_pin).setOnClickListener {
+            openAr(HomeTool.LEVEL)
+        }
+        val plumbSwitch = findViewById<Switch>(R.id.switch_plumb)
+        plumbSwitch.setOnCheckedChangeListener { _, checked ->
+            plumbMode = checked
+            overlay.showPlumb = checked
+            showVerdict()
+        }
+        findViewById<Button>(R.id.btn_guide).setOnClickListener {
+            startActivity(Intent(this, PlacementActivity::class.java))
+        }
+        findViewById<Button>(R.id.btn_fix).setOnClickListener {
+            startActivity(Intent(this, FixAccuracyActivity::class.java))
         }
         findViewById<Button>(R.id.btn_bubble).setOnClickListener {
             startActivity(Intent(this, BubbleActivity::class.java))
         }
-        findViewById<Button>(R.id.btn_placement).setOnClickListener {
-            startActivity(Intent(this, PlacementActivity::class.java))
-        }
-        findViewById<Button>(R.id.btn_ar).setOnClickListener {
-            startActivity(Intent(this, ArActivity::class.java))
-        }
-        findViewById<Button>(R.id.btn_guides).setOnClickListener {
-            startActivity(Intent(this, GuidesActivity::class.java))
-        }
-        findViewById<Button>(R.id.btn_calibrate).setOnClickListener {
-            startActivity(Intent(this, CalibrationActivity::class.java))
-        }
+        // Bottom nav: Level is this screen; the other two open their flow.
+        findViewById<Button>(R.id.nav_studs).setOnClickListener { openAr(HomeTool.FIND_STUDS) }
+        findViewById<Button>(R.id.nav_measure).setOnClickListener { openAr(HomeTool.MEASURE) }
         findViewById<Button>(R.id.target_clear).setOnClickListener {
             prefs.clearTarget()
             refreshTargetBar()
@@ -119,7 +131,10 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshTargetBar()
         if (provider == null) {
-            provider = OrientationProvider(this) { down -> onDown(down) }
+            provider = OrientationProvider(
+                this,
+                onAccuracy = { accuracy -> onSensorAccuracy(accuracy) },
+            ) { down -> onDown(down) }
         }
         provider?.start()
         startLightWatch()
@@ -134,6 +149,20 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         feedback.release()
         super.onDestroy()
+    }
+
+    private fun openAr(tool: HomeTool) {
+        val intent = Intent(this, ArActivity::class.java)
+        intent.putExtra(ArActivity.EXTRA_MODE, HomeNav.arModeFor(tool))
+        startActivity(intent)
+    }
+
+    /** Low/unreliable fused-sensor accuracy = drift is plausible: hint only. */
+    private fun onSensorAccuracy(accuracy: Int) {
+        runOnUiThread {
+            driftHint.visibility =
+                if (DriftHint.shouldShow(accuracy)) View.VISIBLE else View.GONE
+        }
     }
 
     private fun refreshTargetBar() {
@@ -159,17 +188,35 @@ class MainActivity : ComponentActivity() {
         val (right, up, forward) = LevelMath.basisForDisplayRotation(displayRotationDeg())
         val raw = LevelMath.horizonAngleDeg(down, forward, right, up) ?: return
         val corrected = LevelMath.applyOffsetDeg(raw, prefs.cameraRollOffsetDeg)
-        val level = LevelMath.isLevel(corrected)
+        lastCorrectedDeg = corrected
+        val precise = LevelMath.isLevel(corrected)
         runOnUiThread {
             if (locked) return@runOnUiThread
             overlay.angleDeg = corrected
-            overlay.isLevelNow = level
-            readout.text = "Line deviation: ${LevelMath.formatDeg(corrected)}"
-            readout.setTextColor(
-                if (level) 0xFF00E676.toInt() else 0xFFFFFFFF.toInt(),
-            )
+            overlay.isLevelNow = precise
+            showVerdict()
         }
-        feedback.onLevelState(level)
+        feedback.onLevelState(precise)
+    }
+
+    /** Render the verdict for the latest reading (or the lock state). */
+    private fun showVerdict() {
+        if (locked) {
+            verdictHeadline.text = "Locked"
+            verdictHeadline.setTextColor(0xFFFFC107.toInt())
+            verdictDegrees.text = "Mark along the line"
+            verdictDegrees.setTextColor(0xFFFFC107.toInt())
+            return
+        }
+        val verdict = Verdict.verdictFor(lastCorrectedDeg, plumb = plumbMode)
+        verdictHeadline.text = verdict.headline
+        verdictHeadline.setTextColor(
+            if (verdict.isLevel) 0xFF00E676.toInt() else 0xFFFFFFFF.toInt(),
+        )
+        verdictDegrees.text = verdict.degreesText
+        verdictDegrees.setTextColor(
+            if (verdict.isLevel) 0xFF00E676.toInt() else 0xFFFFFFFF.toInt(),
+        )
     }
 
     private fun toggleHold() {
@@ -179,19 +226,17 @@ class MainActivity : ComponentActivity() {
                 frozenView.setImageBitmap(bmp)
                 frozenView.visibility = View.VISIBLE
             }
-            lockedAngleDeg = overlay.angleDeg
             locked = true
             overlay.locked = true
             overlay.isLevelNow = false
             holdButton.text = "Release"
-            readout.text = "LOCKED — mark along the line"
-            readout.setTextColor(0xFFFFC107.toInt())
         } else {
             locked = false
             overlay.locked = false
             frozenView.visibility = View.GONE
             holdButton.text = "Hold"
         }
+        showVerdict()
     }
 
     private fun startCamera() {

@@ -36,14 +36,14 @@
             android:label="Bubble level" />
 
         <activity
-            android:name=".CalibrationActivity"
+            android:name=".FixAccuracyActivity"
             android:exported="false"
-            android:label="Calibration" />
+            android:label="Fix accuracy" />
 
         <activity
             android:name=".PlacementActivity"
             android:exported="false"
-            android:label="Placement guide" />
+            android:label="Hanging guide" />
 
         <activity
             android:name=".ArActivity"

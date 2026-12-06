@@ -21,6 +21,7 @@ import ca.seansarrasin.level.math.Vec3
  */
 class OrientationProvider(
     context: Context,
+    private val onAccuracy: ((Int) -> Unit)? = null,
     private val onDown: (Vec3) -> Unit,
 ) : SensorEventListener {
 
@@ -96,7 +97,11 @@ class OrientationProvider(
         onDown(filtered)
     }
 
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        // Forwarded so the home screen can suggest Fix accuracy when
+        // the fused sensor reports low/unreliable accuracy (drift).
+        if (sensor?.type == this.sensor?.type) onAccuracy?.invoke(accuracy)
+    }
 
     companion object {
         // At SENSOR_DELAY_GAME (~50 Hz), alpha 0.25 settles in ~0.3-0.5 s.

@@ -8,6 +8,99 @@ to the wall so he can walk up and mark along it, a predicted stud map,
 and guided job checklists. Permissions: CAMERA + VIBRATE only. No
 network, no accounts, no analytics.
 
+## v1.2 — Simplification pass (Dec 6, 2026)
+
+Same capabilities, radically simpler surface. Sean's ask: "make it
+much easier to use." v1.0/v1.1 were mode-heavy and jargon-heavy (five
+nav buttons, layer toggles, spinners, dialogs). v1.2 keeps every
+capability but reorganizes the surface around three plain words.
+Design decisions (Sean's brief, Dec 6, 2026 — implemented as given):
+
+1. **One home screen, camera-first.** On open: the camera level,
+   live, with a huge plain-language verdict in the middle of the
+   screen: "Level ✓" (green) when the corrected angle is within
+   0.5°, otherwise "Tilted — left side low" / "Tilted — right side
+   low" with the degrees in big type. The verdict is pure logic
+   (`Verdict`): positive horizon angle = the phone/object rolled
+   clockwise = right side low (verified against the overlay's draw
+   convention). The precise line still turns solid green at 0.1°
+   and the beep/buzz feedback still fires at 0.1° (unchanged from
+   v1.1) — the verdict is the plain-language layer on top.
+2. **Three big bottom buttons only: Level / Find studs / Measure.**
+   Each opens its one flow full-screen. The AR anchored line lives
+   in the Level flow (it *is* the level line, pinned): a "Pin the
+   line to the wall" button on the home screen opens the AR anchor
+   flow, and guide "anchor line" deep links land there too.
+   Off the main surface: the layer toggles, the plumb toggle (now a
+   single "Walls & doors (up-and-down)" switch inside Level; plumb
+   verdicts read "Straight ✓" / "Leaning — top to the left/right"),
+   and the placement guide (now one "Hanging guide" card, same
+   PlacementMath numbers as v1.1, reached from Level; the
+   step-by-step job checklists hang off its bottom button). The
+   bubble level stays as one small secondary button in Level
+   ("Bubble — phone flat"); it is a different tool (two-axis, phone
+   flat), not a mode of the camera level.
+3. **Find studs in two coached steps.** Step 1: "Point at one edge
+   of the wall and tap Start" — sets the reference. The reference
+   type picker is gone: the tap is treated as a wall edge/corner,
+   so the corner rule applies (first stud centre ~19 mm in,
+   `StudMath.effectiveReferenceCm(isCorner = true)`). Step 2: the
+   stud lines appear under the unchanged honest label ("Probable
+   studs — standard framing layout, not detected. Verify before
+   drilling."), plus one big "Check with magnet" button (the
+   existing magnetometer sweep); after a spike, one big "Place
+   confirmed" button snaps it to the nearest line within 10 cm.
+   Spacing: 16″ default, a single "Wider walls (24″)" switch — no
+   other settings. Flow state is pure (`StudFlow`).
+   Retired from the surface (math retained, still tested): opening
+   edge marking and the per-line on/off dialog — the two fiddliest
+   v1.1 controls, and the ones the simplification brief removes.
+4. **Measure = tap two points.** The distance shows in huge type
+   (cm, feet/inches under it), one "Again" button, no other
+   controls. Pure logic in `MeasureFlow`/`MeasureMath`. This
+   replaces the v1.1 three-tap width×height flow; the AR-measured
+   wall-height prefill for the Hanging guide goes with it (manual
+   entry remains, as it always did), as does bounding the stud map
+   to a measured wall (the ±4 m default extent applies).
+5. **Calibration = one "Fix accuracy" button in Level.** It runs
+   the flip-average flow (same `LevelMath.flipAverageBiasDeg` math,
+   applied to roll + both bubble axes as in v1.1) as two plain
+   prompts: "Hold the phone flat…" then "Now flip it around…".
+   No screens of settings, no menus; the old Calibration screen
+   (zero-here buttons, raw/corrected readouts, sensor name) is
+   replaced by `FixAccuracyActivity`. The beep/buzz switches move
+   to the bottom of that flow. A small hint ("Readings look off?
+   Fix accuracy can help") appears on the home screen only when
+   the orientation sensor reports low/unreliable accuracy
+   (`DriftHint`, fed by a new accuracy callback on
+   `OrientationProvider`); it never blocks use.
+6. **Touch targets ≥56dp**, high contrast, one-handed reach; the
+   <8 lux low-light hint stays. All v1.1 fixes stay: shader
+   compile checks, no-frame guard, camera-busy retry, combined
+   scene rendering (the renderer still composites line + studs +
+   measure in one view — each flow simply switches the other
+   layers off via `ArLayerState`).
+7. **Back rule unchanged**: back inside a flow returns to the
+   camera home (standard activity stack; the AR flows are one
+   activity whose bottom "Level" button finishes back home); only
+   back on the home screen shows "Leave Wall Level?".
+
+Navigation mapping is pure (`HomeNav`): guide deep links
+"STUD" → Find studs, "MEASURE" → Measure, "LINE" → Level (AR
+anchor), anything else/null → Level.
+
+### v1.2 failure-mode additions
+| # | Case | Behaviour |
+|---|------|-----------|
+| 14 | Verdict exactly at ±0.5° | Counts as level ("within 0.5°", `<=` tolerance) |
+| 15 | Plumb switch on | Verdict wording switches to Straight/Leaning; overlay draws the plumb line as before |
+| 16 | Sensor accuracy low/unreliable | Small Fix-accuracy hint on home; nothing blocked, hint clears when accuracy recovers |
+| 17 | Measure: tap after a completed measurement | Ignored with a prompt to tap Again (flow state DONE until reset) |
+| 18 | Find studs: "Place confirmed" before any magnet spike | Button not shown; the flow only offers it after the sweep returns a spike |
+| 19 | Find studs: Start over | Clears reference, confirmed set and lines; spacing switch kept |
+| 20 | Fix accuracy: leaving mid-flow | Nothing stored; offsets change only when the second reading lands |
+| 21 | AR flow switched via bottom nav | Same AR session keeps running; only the visible layer + controls change |
+
 ## Modes
 
 ### Camera level (home)

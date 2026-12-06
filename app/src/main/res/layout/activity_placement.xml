@@ -13,15 +13,15 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Placement guide"
+            android:text="Hanging guide"
             android:textColor="#FFFFFF"
-            android:textSize="20sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Standard placement rules, with the rule shown for every number. Enter cm; inches are shown alongside."
+            android:text="How high should it go? Pick what you're hanging, enter the measurements, and get the standard height — with the rule shown for every number. Enter cm; inches are shown alongside."
             android:textColor="#9FB8C4"
             android:textSize="14sp" />
 
@@ -88,5 +88,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
+
+        <Button
+            android:id="@+id/btn_jobs"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="24dp"
+            android:text="Step-by-step jobs" />
     </LinearLayout>
 </ScrollView>

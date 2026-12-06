@@ -22,7 +22,7 @@ data class HitData(
 
 /** Actions the UI queues for the GL thread to perform with a live frame. */
 enum class ArAction {
-    ANCHOR_LINE, SET_REFERENCE, MARK_OPENING_EDGE, PLACE_CONFIRMED, MEASURE_TAP,
+    ANCHOR_LINE, SET_REFERENCE, PLACE_CONFIRMED, MEASURE_TAP,
 }
 
 /**

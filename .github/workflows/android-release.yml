@@ -52,16 +52,16 @@ jobs:
 
       - name: Stage APK
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "level-v1.1.apk"
-          ls -la level-v1.1.apk
+          cp app/build/outputs/apk/release/app-release.apk "level-v1.2.apk"
+          ls -la level-v1.2.apk
 
       - name: Publish prerelease with APK asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="apk-v1.1-${{ github.run_id }}"
+          TAG="apk-v1.2-${{ github.run_id }}"
           gh release create "$TAG" --prerelease \
-            --title "Wall Level v1.1 (${{ github.run_id }})" \
-            --notes "Signed release APK, v1.1: fixes the black AR camera (the background shader required a GLSL extension this app's ES 2.0 context doesn't support, and the failure was silent; the camera texture name/display geometry are now re-applied per frame, and a busy camera retries instead of giving up). AR is now ONE combined view — anchored level line, stud map with distance labels, magnetometer-confirmed studs and measure readouts all over the same live feed; the Line/Studs/Measure buttons toggle layers (all on by default). A no-frame guard explains if the AR camera doesn't start. Everything from v1.0 otherwise unchanged. CAMERA + VIBRATE permissions only; no network. Sideload on the Pixel: download level-v1.1.apk, open it, allow install when prompted." \
-            level-v1.1.apk
+            --title "Wall Level v1.2 (${{ github.run_id }})" \
+            --notes "Signed release APK, v1.2 — the simplification pass: same capabilities, far fewer buttons. The home screen is the camera level with a huge plain-language verdict (Level ✓ / Tilted — left or right side low, degrees in big type). Three big bottom buttons only: Level / Find studs / Measure. Plumb is one switch (Walls & doors); the placement guide is one Hanging guide card; calibration is one Fix accuracy button running the flip-average flow in two plain prompts, suggested only when the sensor reports low accuracy. Find studs is two coached steps (tap Start at a wall edge; lines appear; one Check with magnet button; 16 in spacing with a single Wider walls 24 in switch). Measure is tap-two-points with the distance in huge type (cm, feet/inches under it) and one Again button. All v1.1 AR fixes intact (shader checks, no-frame guard, camera-busy retry). CAMERA + VIBRATE permissions only; no network. Sideload on the Pixel: download level-v1.2.apk, open it, allow install when prompted." \
+            level-v1.2.apk
           echo "Published $TAG"
