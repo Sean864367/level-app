@@ -172,8 +172,34 @@ where back would leave the app — a confirmation appears first:
   layer — same constraint as the Fernie Cam app), so CI is the
   verification route: the `android-release` workflow runs
   `gradle testDebugUnitTest assembleRelease` on JDK 17 / Gradle 8.9.
-- Results: _filled in after the v1 release run (test totals verbatim,
-  run URL, APK badging/signature/permissions inspection)._
+- **v1 release run (2026-12-06):**
+  https://github.com/Sean864367/level-app/actions/runs/47662500055 —
+  conclusion **success**, `BUILD SUCCESSFUL in 56s`.
+  Unit test totals, verbatim from the run:
+  **`UNIT TEST TOTALS: tests=56 failures=0 errors=0 skipped=0`**
+  (LevelMathTest 23, PlacementMathTest 13, StudMathTest 8,
+  MagMathTest 6, GuideProgressTest 6 — 56 total across the pure
+  layer).
+- APK inspection (local, aapt/apksigner from Android build-tools
+  35.0.0): `package: name='ca.seansarrasin.level' versionCode='1'
+  versionName='1.0'`, label "Wall Level", minSdk 26, targetSdk 35.
+  Permissions: **CAMERA and VIBRATE only** (plus AndroidX's internal
+  signature-level DYNAMIC_RECEIVER_NOT_EXPORTED self-permission,
+  which is not a system permission). `apksigner verify`: signature
+  valid, signer CN=Sean Sarrasin / Buckwheat Media Group, SHA-256
+  `19dbb35464378fd6122714c3301e232a2a5bbe0d12cf44bc05d34ae2e2638006`
+  — the dedicated Wall Level keystore. APK 4,251,502 bytes.
+- Prerelease: tag `apk-v1-47662500055`,
+  https://github.com/Sean864367/level-app/releases/download/apk-v1-47662500055/level-v1.apk
+- Build history (all fixed in code/config, no test weakened): run 1
+  failed compile — ARCore 1.46 `transformCoordinates2d` needs the
+  output coordinate type; run 2 — three `downFromRotationMatrix`
+  tests caught negated zero matrix entries producing −0.0 components
+  (fixed by normalizing in the implementation; tests untouched);
+  run 3 — signing failed because the first keystore was PKCS12
+  (single-password format) while distinct store/key passwords were
+  configured; regenerated as JKS with distinct passwords, secrets
+  updated; run 4 green.
 - On-device accuracy (line truth against a physical level, AR anchor
   stability on Sean's actual walls) can only be confirmed on the
   Pixel; the flip-average calibration exists precisely to close that
