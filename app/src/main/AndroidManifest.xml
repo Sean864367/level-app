@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- AR is optional: the app degrades gracefully without ARCore. -->
+    <uses-feature
+        android:name="android.hardware.camera.ar"
+        android:required="false" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <meta-data
+            android:name="com.google.ar.core"
+            android:value="optional" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".BubbleActivity"
+            android:exported="false"
+            android:label="Bubble level" />
+
+        <activity
+            android:name=".CalibrationActivity"
+            android:exported="false"
+            android:label="Calibration" />
+
+        <activity
+            android:name=".PlacementActivity"
+            android:exported="false"
+            android:label="Placement guide" />
+
+        <activity
+            android:name=".ArActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="AR wall tools" />
+
+        <activity
+            android:name=".StudVerifyActivity"
+            android:exported="false"
+            android:label="Verify a stud" />
+
+        <activity
+            android:name=".GuidesActivity"
+            android:exported="false"
+            android:label="Guides" />
+
+        <activity
+            android:name=".GuideDetailActivity"
+            android:exported="false"
+            android:label="Guide" />
+
+        <activity
+            android:name=".TipsActivity"
+            android:exported="false"
+            android:label="Tips" />
+    </application>
+</manifest>

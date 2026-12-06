@@ -1,0 +1,180 @@
+# Wall Level — Spec
+
+## Purpose
+Single-purpose Android app for Sean's Pixel 10 Pro: hold the phone up to
+a wall and get a truly level line to mark against — plus the placement
+rules for deciding *where* the line goes, an AR mode that pins the line
+to the wall so he can walk up and mark along it, a predicted stud map,
+and guided job checklists. Permissions: CAMERA + VIBRATE only. No
+network, no accounts, no analytics.
+
+## Modes
+
+### Camera level (home)
+- Back-camera preview (CameraX) with a bright green level line that
+  counter-rotates against phone roll and stays locked to the true
+  horizon, a toggleable plumb (vertical) line, a centre crosshair, and
+  a digital deviation readout to 0.1°. The line turns solid green and
+  (optionally, settings on the Calibrate screen) beeps/vibrates once
+  when within 0.1° of level. Vibration defaults on, beep off.
+- **HOLD** freezes the preview frame (PreviewView bitmap) and the
+  line's exact screen angle, and switches to a marking display:
+  thicker amber line with pencil ticks at the midpoint and quarter
+  points. While locked, level-state feedback is suppressed — the lock
+  is the reference.
+- A placement TARGET banner (set from the Placement guide) rides at
+  the top of the screen while he works.
+
+### Bubble level
+Phone laid flat: two-axis bubble in a circle (the bubble floats toward
+the high side, like a real vial), edge bars, and X/Y readouts to 0.1°.
+Sensitive range ±10°.
+
+### Sensors and accuracy design
+- Orientation comes from **TYPE_ROTATION_VECTOR** (fused
+  accel/gyro/mag). Fallbacks, in order: TYPE_GRAVITY, then
+  TYPE_ACCELEROMETER (sign-flipped). The Calibrate screen names the
+  sensor actually in use.
+- Sampling at SENSOR_DELAY_GAME with a one-pole low-pass filter
+  (alpha 0.25 per component): settles in ~0.3–0.5 s without jitter.
+- The horizon angle is computed in the pure layer (`LevelMath`) from
+  the gravity vector and the display-rotation image basis, so portrait
+  and landscape holds are both correct; the camera sensor orientation
+  is handled by CameraX's preview transform, and the overlay works in
+  display coordinates.
+- All math (level, placement, stud layout, magnetometer spikes, guide
+  progression, AR line direction) lives in a pure-Kotlin layer with
+  JVM unit tests; the activities are thin shells over it.
+
+### Calibration
+- **Zero here**: store the current reading as the offset (camera roll,
+  or bubble X/Y) against a surface/line Sean knows is level.
+- **Flip-average**: measure, rotate the phone 180° in place, measure
+  again. A constant bias b appears as r1 = t + b and r2 = −t + b, so
+  bias = (r1 + r2)/2; the stored offset −bias cancels it. Applied to
+  roll and both bubble axes from one pair of measurements.
+- Raw vs corrected readings are shown live; **Reset** restores factory
+  zero. Offsets persist in SharedPreferences.
+
+### Placement guide
+Pick the item (Picture/art, Shelf, TV, Mirror, Curtain rod), enter cm
+(inches shown alongside), get suggestions with the rule printed next
+to each number:
+- Picture: gallery centre 145 cm (57 in); wall-ratio variant, centre
+  at 57–60% of wall height from the floor (58.5% used); above
+  furniture (sofa/console/mantel top entered): bottom edge 15–20 cm
+  above the furniture top (17.5 used). Results are reported as the
+  **top-edge** height — the mark he actually makes — plus the centre.
+- TV: centre at seated eye level ≈107 cm (42 in).
+- Mirror: centre 145–152 cm (57–60 in), 148.5 used.
+- Shelf: above a desk/counter, 40–60 cm above the surface (50 used);
+  decorative floating shelf at 145 cm.
+- Curtain rod: 10–15 cm above the window frame (12.5 used), or
+  halfway between frame top and ceiling.
+- **Use this target** pins the mark ("Top edge: 178 cm (70.1 in) from
+  floor") as a banner in camera and AR modes. Heights are never
+  estimated from the camera — tape + level line is the workflow.
+
+### AR wall tools (ARCore)
+Pixel-class ARCore, camera-only (no location services). If ARCore is
+unavailable or the session fails, the AR screen explains and every
+other mode keeps working.
+- **Anchor line here**: centre-crosshair hit test (vertical planes
+  preferred, any plane, then feature points) creates an Anchor; a
+  ~2 m level segment is defined through it — direction from
+  `LevelMath.anchoredLineDirection` (perpendicular to gravity and to
+  the wall-plane normal). Rendered every frame from the AR camera's
+  matrices (minimal GL renderer: camera background + line segments +
+  projected 2D labels), so the line stays fixed on the wall as Sean
+  walks up to mark along it. **Release anchor** detaches it. Tracking
+  state is shown; when tracking is PAUSED the lines render amber,
+  when STOPPED they hide.
+- **Lock (non-AR)** remains the fallback for blank walls — see HOLD
+  above.
+- **Blank-wall caveat (honest)**: plane detection needs texture and
+  light. A miss shows: "No wall surface found yet — move the phone
+  slowly side to side, or use Lock instead". No anchor is ever faked
+  without a real hit test.
+- **Low light**: TYPE_LIGHT below ~8 lux shows "Low light — AR may
+  drift".
+
+### Stud map (AR)
+- Sean sets a reference on a known feature — wall corner, doorframe
+  edge, window frame edge, or electrical outlet (typically screwed to
+  a stud's side) — and picks 16 in (40.64 cm) or 24 in (60.96 cm)
+  on-centre. Vertical predicted lines project across the wall in both
+  directions from the reference, each labelled with its distance.
+- Corner reference: the first stud centre is taken as ~19 mm (half a
+  38 mm stud) in from the corner face — the assumption is stated in
+  the Guides tips.
+- Openings: marking a door/window's two edges suppresses predicted
+  lines inside the span and adds edge (king/jack) lines.
+- Lines can be toggled off individually (Lines on/off…).
+- The overlay is labelled in-app: **"Probable studs — standard
+  framing layout, not detected. Verify before drilling."**
+
+### Verify stud (magnetometer)
+TYPE_MAGNETIC_FIELD sweep: baseline is calibrated away from the wall;
+a live µT graph (baseline + threshold lines) runs while Sean sweeps
+along a predicted stud; a sharp spike (default +15 µT over baseline,
+rising-edge, pure logic in `MagMath`) beeps, buzzes and flashes —
+a nail/screw head is likely there. **Mark confirmed stud** returns to
+AR, where **Place confirmed** aims at the spot: the confirmed marker
+snaps to the nearest predicted line within 10 cm or creates a new
+line; confirmed lines render orange, predicted ones cyan.
+Warnings in-app: remove magnetic cases/mounts first; readings are
+indicative, not guaranteed.
+
+### Measure wall (AR)
+Tap bottom-left, bottom-right, then top corner: width × height from
+the hit points (plane extents/depth when AR provides them, hit points
+otherwise). The height pre-fills the Placement guide, and the width
+bounds the stud map to the real wall. Weak data never blocks manual
+entry.
+
+### Guides
+Checklist job flows with per-step deep links and persisted progress:
+- **Hang a picture**: measure → placement → stud check (anchor note
+  if no stud near the point) → anchor line → mark.
+- **Put up a shelf**: stud map (two studs) → placement height →
+  anchor line → mark bracket holes.
+- **Mount a TV**: placement (seated eye level) → stud map → anchor
+  line → mark.
+- **Hang a curtain rod**: placement (above frame / halfway) → anchor
+  line → mark.
+Plus a **Tips & how it works** page: calibration and flip-average,
+blank-wall AR advice, the magnetometer case warning, and the
+"probable studs — verify before drilling" note.
+
+### Back navigation (Sean's standing rule, Dec 6, 2026)
+Android back inside the app returns to the previous in-app screen
+(standard activity stack). Only on the home (camera level) screen —
+where back would leave the app — a confirmation appears first:
+"Leave Wall Level?" (Stay / Leave).
+
+## Failure-mode matrix (extract)
+| # | Case | Behaviour |
+|---|------|-----------|
+| 1 | No rotation-vector sensor | Gravity sensor, then accelerometer fallback; Calibrate screen names the live source |
+| 2 | Camera looks straight up/down | Horizon undefined → last angle kept, no crash (pure layer returns null) |
+| 3 | Camera permission denied | Explanation toast; other modes reachable from Guides still need it only for camera/AR |
+| 4 | ARCore not installed/supported | AR screen explains; install offered when ARCore supports it; all non-AR modes unaffected |
+| 5 | No plane found on a blank wall | Hint to move slowly side to side or use Lock; no fake anchor |
+| 6 | AR tracking PAUSED/STOPPED | Lines tint amber (paused) or hide (stopped); status line says which |
+| 7 | No magnetometer | Verify screen says so and disables calibration |
+| 8 | Placement inputs missing | Inline message naming what's needed; no suggestion invented |
+| 9 | Stud reference not set | Opening/confirmed/lines actions refuse with a toast |
+| 10 | Measure with < 3 taps | Prompts continue; nothing saved until the third tap |
+
+## Verification
+- Local Gradle is **not viable in the build sandbox** (no JDK on PATH
+  for Gradle; the Gradle daemon's TCP channel is blocked by the egress
+  layer — same constraint as the Fernie Cam app), so CI is the
+  verification route: the `android-release` workflow runs
+  `gradle testDebugUnitTest assembleRelease` on JDK 17 / Gradle 8.9.
+- Results: _filled in after the v1 release run (test totals verbatim,
+  run URL, APK badging/signature/permissions inspection)._
+- On-device accuracy (line truth against a physical level, AR anchor
+  stability on Sean's actual walls) can only be confirmed on the
+  Pixel; the flip-average calibration exists precisely to close that
+  last gap in the field.

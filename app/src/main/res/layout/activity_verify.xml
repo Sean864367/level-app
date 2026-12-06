@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#10222B"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Verify a stud — magnetometer sweep"
+        android:textColor="#FFFFFF"
+        android:textSize="19sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Remove magnetic phone cases and mounts first — they swamp the sensor. Readings are indicative, not guaranteed: a spike suggests a nail or screw head, which usually means a stud."
+        android:textColor="#FFE082"
+        android:textSize="14sp" />
+
+    <ca.seansarrasin.level.MagGraphView
+        android:id="@+id/mag_graph"
+        android:layout_width="match_parent"
+        android:layout_height="180dp"
+        android:layout_marginTop="12dp" />
+
+    <TextView
+        android:id="@+id/mag_readout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:textColor="#FFFFFF"
+        android:textSize="18sp"
+        android:text="Field: —" />
+
+    <TextView
+        android:id="@+id/mag_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#9FB8C4"
+        android:textSize="14sp"
+        android:text="Step 1: hold the phone away from the wall and calibrate the baseline." />
+
+    <Button
+        android:id="@+id/btn_baseline"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Calibrate baseline (hold away from wall)" />
+
+    <Button
+        android:id="@+id/btn_mark"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Mark confirmed stud"
+        android:enabled="false" />
+
+    <View
+        android:id="@+id/flash"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#00000000" />
+</LinearLayout>

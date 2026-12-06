@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#10222B">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Placement guide"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Standard placement rules, with the rule shown for every number. Enter cm; inches are shown alongside."
+            android:textColor="#9FB8C4"
+            android:textSize="14sp" />
+
+        <Spinner
+            android:id="@+id/type_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" />
+
+        <LinearLayout
+            android:id="@+id/row_wall"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Wall height (cm)" android:textColor="#FFFFFF" />
+            <EditText android:id="@+id/input_wall" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="numberDecimal" android:textColor="#FFFFFF" android:hint="e.g. 244" android:textColorHint="#5F7A86" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_item"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Item height (cm)" android:textColor="#FFFFFF" />
+            <EditText android:id="@+id/input_item" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="numberDecimal" android:textColor="#FFFFFF" android:hint="e.g. 50" android:textColorHint="#5F7A86" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_furniture"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Furniture top below it (cm, optional)" android:textColor="#FFFFFF" />
+            <EditText android:id="@+id/input_furniture" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="numberDecimal" android:textColor="#FFFFFF" android:hint="sofa / console / mantel top" android:textColorHint="#5F7A86" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_surface"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Desk / counter surface height (cm, optional)" android:textColor="#FFFFFF" />
+            <EditText android:id="@+id/input_surface" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="numberDecimal" android:textColor="#FFFFFF" android:hint="leave blank for a decorative shelf" android:textColorHint="#5F7A86" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_frame"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Window frame top (cm)" android:textColor="#FFFFFF" />
+            <EditText android:id="@+id/input_frame" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="numberDecimal" android:textColor="#FFFFFF" android:hint="top of the window frame from the floor" android:textColorHint="#5F7A86" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_suggest"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Suggest placement" />
+
+        <LinearLayout
+            android:id="@+id/suggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- level body -->
+    <path
+        android:fillColor="#E8ECEF"
+        android:pathData="M14,44 L94,44 A6,6 0 0 1 100,50 L100,58 A6,6 0 0 1 94,64 L14,64 A6,6 0 0 1 8,58 L8,50 A6,6 0 0 1 14,44 Z" />
+    <!-- vial liquid -->
+    <path
+        android:fillColor="#43D675"
+        android:pathData="M30,48 L78,48 A4,4 0 0 1 82,52 L82,56 A4,4 0 0 1 78,60 L30,60 A4,4 0 0 1 26,56 L26,52 A4,4 0 0 1 30,48 Z" />
+    <!-- bubble -->
+    <path
+        android:fillColor="#0D3B2E"
+        android:pathData="M50,48 L58,48 L58,60 L50,60 Z" />
+    <!-- vial end marks -->
+    <path
+        android:fillColor="#0D3B2E"
+        android:pathData="M46,48 L48,48 L48,60 L46,60 Z M60,48 L62,48 L62,60 L60,60 Z" />
+</vector>
